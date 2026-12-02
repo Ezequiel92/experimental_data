@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """
-Extract a subset of columns from PHANGS 'annulus_0p5kpc' mega-tables
-and write one simple, metadata-free CSV per galaxy.
+Extract a subset of columns from the PHANGS v4.0 'annulus_0p5kpc' mega-tables
+(Sun et al. 2022, 2023) and write one simple, metadata-free CSV per galaxy.
+
+Each table holds measurements in 500 pc wide radial bins. Conventions in the
+release: NaN means no data; a value of 0 with a finite error is a non-detection.
 
 Usage:
-    python read_ecsv.py ./data/ECSVs ./data/CSVs
+    python read_ecsv.py ./ECSVs ./CSVs
 """
 
 import sys
@@ -13,16 +16,21 @@ import os
 from astropy.table import Table
 
 COLUMNS = [
-    "r_gal",
-    "Zprime",
-    "Sigma_mol",
+    "r_gal",                    # Galactocentric radius [kpc]
+    "Zprime",                   # Gas-phase metallicity [Z_sun]
+    "Sigma_mol",                # Molecular gas surface density [M_sun pc^-2]
     "e_Sigma_mol",
-    "Sigma_atom",
+    "Sigma_atom",               # Atomic gas surface density [M_sun pc^-2]
     "e_Sigma_atom",
-    "Sigma_star",
+    "Sigma_star",               # Stellar mass surface density [M_sun pc^-2]
     "e_Sigma_star",
-    "Sigma_SFR_FUVW4recal",
+    # SFR surface density [M_sun yr^-1 kpc^-2]
+    "Sigma_SFR_FUVW4recal",     # GALEX FUV + WISE4, recalibrated (Belfiore et al. 2023 - https://doi.org/10.1051/0004-6361/202244863)
     "e_Sigma_SFR_FUVW4recal",
+    "Sigma_SFR_NUVW4",          # GALEX NUV + WISE4 (Leroy et al. 2019 - https://doi.org/10.3847/1538-4365/ab3925)
+    "e_Sigma_SFR_NUVW4",
+    "Sigma_SFR_W4ONLY",         # WISE4 only (Leroy et al. 2019 - https://doi.org/10.3847/1538-4365/ab3925)
+    "e_Sigma_SFR_W4ONLY",
 ]
 
 def main():
