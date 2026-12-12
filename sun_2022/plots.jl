@@ -16,6 +16,7 @@ md"""
 ### [Sun et al. (2022)](https://doi.org/10.3847/1538-3881/ac74bd)
 ### [Sun et al. (2023)](https://doi.org/10.3847/2041-8213/acbd9c)
 ### [Feigelson et al. (1985)](https://doi.org/10.1086/163225)
+### [Leroy et al. (2008)](https://doi.org/10.1088/0004-6256/136/6/2782)
 """
 
 # ╔═╡ 57f02e06-8c3c-4f3b-9d74-a15f3ade8d30
@@ -239,13 +240,83 @@ DataFrame(
 	n_W4_ONLY = SFR_CURVES[:W4ONLY].ns,
 )
 
+# ╔═╡ bb500285-5c5c-4f55-b111-c9004c6a0205
+md"""
+### Ratios
+
+Three ratios are added to every profile as new quantities, so the rest of the notebook treats them exactly like the surface densities:
+
+  - The molecular-to-atomic ratio: ${R}_\text{mol} = \Sigma_\text{H2} / \Sigma_\text{HI}$ [dimensionless].
+  - The specific star formation rate: $\text{sSFR} = \Sigma_\text{SFR} / \Sigma_\star$ [yr⁻¹]. $\Sigma_\text{SFR}$ is in M⊙ yr⁻¹ kpc⁻² and $\Sigma_\star$ in M⊙ pc⁻², so the ratio is multiplied by $10^{-6}$.
+  - The molecular gas depletion time: $\tau_\text{dep} = \Sigma_\text{H2} / \Sigma_\text{SFR}$ [Gyr]. $\Sigma_\text{H2}$ is in M⊙ pc⁻² and $\Sigma_\text{SFR}$ in M⊙ yr⁻¹ kpc⁻², so the ratio is multiplied by $10^{6}$ (to yr) and by $10^{-9}$ (to Gyr), i.e. by $10^{-3}$.
+
+Each ratio is computed bin by bin, from the native 0.5 kpc bins of each galaxy, before any interpolation or statistics. In each bin:
+
+| Numerator | Denominator | Ratio |
+|:--|:--|:--|
+| detection | detection | detection, numerator / denominator |
+| non-detection | detection | upper limit, $3 \times \text{error}_\text{num} / \text{denominator}$ |
+| any | non-detection | no measurement |
+| any | no data | no measurement |
+| no data | any | no measurement |
+
+A non-detection in the denominator would give a lower limit on the ratio, which the Kaplan–Meier estimator cannot combine with upper limits, so those bins are left out. The upper limit of a ratio is stored as a value of 0 with an error of $\text{error}_\text{num} / \text{denominator}$, so the 3σ rule of Step 1 turns it into $3 \times \text{error}_\text{num} / \text{denominator}$, the same convention as for the surface densities. For detections, the error is propagated from both quantities (only used for the error bars of the raw profiles).
+
+The molecular-to-atomic ratio ${R}_\text{mol}$ is only defined for the galaxies with HI data.
+"""
+
+# ╔═╡ 35ac6b98-55b9-41b1-8a7c-b66e74818528
+"""
+	ratio_columns(num, e_num, den, e_den; scale=1.0)
+
+Ratio `scale × num / den` and its error, bin by bin, in the format of the other
+columns (value > 0: detection; 0 with a finite error: non-detection; NaN: no data):
+
+  - Both detected: the ratio, with the relative errors added in quadrature.
+  - Numerator not detected, denominator detected: 0, with error `scale × e_num / den`.
+  - Denominator not detected, or either one missing: NaN (no measurement).
+"""
+function ratio_columns(
+	num::AbstractVector,
+	e_num::AbstractVector,
+	den::AbstractVector,
+	e_den::AbstractVector;
+	scale::Real=1.0,
+)
+	n = length(num)
+	r = fill(NaN, n)
+	e = fill(NaN, n)
+
+	for i in 1:n
+		a, ea, b, eb = num[i], e_num[i], den[i], e_den[i]
+
+		# Denominator missing or not detected, or numerator missing 
+		(b > 0 && !isnan(a)) || continue
+
+		if a > 0
+			# Detection
+			r[i] = scale * a / b
+			e[i] = r[i] * sqrt((ea / a)^2 + (eb / b)^2)
+		elseif iszero(a)
+			# Non-detection -> upper limit (3 × e[i] in Step 1)
+			r[i] = 0.0
+			e[i] = scale * ea / b
+		end
+	end
+
+	return r, e
+end;
+
 # ╔═╡ 876943e6-b697-4c2c-aec8-0e8542c19313
 begin
 	#################################################################################
 	# Profiles used in the rest of the notebook: 
-	# the raw profiles plus the composite SFR
+	# the raw profiles plus the composite SFR and the ratios
 	#
 	#     Sigma_SFR, e_Sigma_SFR    Composite SFR surface density [M⊙ yr^-1 kpc^-2]
+	#     R_mol, e_R_mol            Sigma_mol / Sigma_atom
+	#     sSFR, e_sSFR              Sigma_SFR / Sigma_star [yr^-1]
+	#     t_dep, e_t_dep            Sigma_mol / Sigma_SFR [Gyr]
 	#
 	# For a fallback tracer, values and errors are multiplied by the same factor
 	# 10^offset(R / R25), so zeros stay zeros and their upper limits scale with them.
@@ -275,6 +346,30 @@ begin
 			df[!, :e_Sigma_SFR] = e
 			sfr_tracer[name]    = t
 		end
+
+		# Ratios
+		df[!, :R_mol], df[!, :e_R_mol] = ratio_columns(
+			df.Sigma_mol, 
+			df.e_Sigma_mol, 
+			df.Sigma_atom, 
+			df.e_Sigma_atom,
+		)
+		# M⊙ yr^-1 kpc^-2 / M⊙ pc^-2 = 10^-6 yr^-1
+		df[!, :sSFR], df[!, :e_sSFR] = ratio_columns(
+			df.Sigma_SFR, 
+			df.e_Sigma_SFR, 
+			df.Sigma_star, 
+			df.e_Sigma_star; 
+			scale=1e-6,
+		)
+		# M⊙ pc^-2 / M⊙ yr^-1 kpc^-2 = 10^6 yr = 10^-3 Gyr
+		df[!, :t_dep], df[!, :e_t_dep] = ratio_columns(
+			df.Sigma_mol, 
+			df.e_Sigma_mol, 
+			df.Sigma_SFR, 
+			df.e_Sigma_SFR; 
+			scale=1e-3,
+		)
 
 		galaxy_profiles[name] = df
 	end
@@ -309,7 +404,7 @@ The table has the following columns:
   - `galaxies_with_data`: galaxies with at least one finite value (a detection or a non-detection) in that column.
   - `n_detections`: number of native bins, summed over all galaxies, with a value > 0.
   - `n_zeros`: number of native bins, summed over all galaxies, with a value of exactly 0, i.e. non-detections. The few of them without a usable error are later treated as missing data.
-  - `min_detection`, `max_detection`: smallest and largest detected value in the whole sample, in the units of the CSVs (Z⊙ for Zprime, M⊙ pc⁻² for the gas and stellar surface densities, M⊙ yr⁻¹ kpc⁻² for $\Sigma_\text{SFR}$).
+  - `min_detection`, `max_detection`: smallest and largest detected value in the whole sample, in the units of the CSVs (Z⊙ for Zprime, M⊙ pc⁻² for the gas and stellar surface densities, M⊙ yr⁻¹ kpc⁻² for $\Sigma_\text{SFR}$, dimensionless for ${R}_\text{mol}$, yr⁻¹ for sSFR and Gyr for $\tau_\text{dep}$).
 
 Zprime is a prediction from scaling relations, not a measurement, so it has no non-detections.
 """
@@ -330,7 +425,7 @@ let
 	println("R25 [kpc] median:       $(median(values(galaxy_r25)))")
 	println("R25 [kpc] ±1σ:          $(round(quantile(values(galaxy_r25), 0.1587); sigdigits=3)) - $(round(quantile(values(galaxy_r25), 0.8413); sigdigits=3))")
 
-	columns = [:Zprime, :Sigma_mol, :Sigma_atom, :Sigma_star, :Sigma_SFR]
+	columns = [:Zprime, :Sigma_mol, :Sigma_atom, :Sigma_star, :Sigma_SFR, :R_mol, :sSFR, :t_dep]
 
 	DataFrame(map(columns) do c
 		v   = reduce(vcat, [Float64.(df[!, c]) for df in profiles])
@@ -427,6 +522,27 @@ plot_raw_profiles(
 	errcol=:e_Sigma_SFR,
 )
 
+# ╔═╡ e6a9b39a-114c-40c2-ad4a-7dd3f513da3d
+plot_raw_profiles(
+	:R_mol,
+	L"\log_{10} \, \Sigma_\mathrm{H2} \, / \, \Sigma_\mathrm{HI}";
+	errcol=:e_R_mol,
+)
+
+# ╔═╡ 42ee0a5a-ffe9-44f8-8375-5f262a7f2d3b
+plot_raw_profiles(
+	:sSFR,
+	L"\log_{10} \, \mathrm{sSFR} \, / \, \mathrm{yr^{-1}}";
+	errcol=:e_sSFR,
+)
+
+# ╔═╡ d8b890d0-3712-4976-b743-20c713d59e70
+plot_raw_profiles(
+	:t_dep,
+	L"\log_{10} \, \tau_\mathrm{dep} \, / \, \mathrm{Gyr}";
+	errcol=:e_t_dep,
+)
+
 # ╔═╡ 3ebf4244-7fb9-447e-b7c8-3cda3c13eb28
 md"""
 ## Summarized profiles
@@ -449,17 +565,20 @@ begin
 		(:St,     :Sigma_star, :e_Sigma_star),
 		(:SFR,    :Sigma_SFR,  :e_Sigma_SFR),
 		(:Zprime, :Zprime,     nothing),
+		(:Rmol,   :R_mol,      :e_R_mol),
+		(:sSFR,   :sSFR,       :e_sSFR),
+		(:tdep,   :t_dep,      :e_t_dep),
 	]
 
 	# Statistics at each grid point and their cumulative probabilities
-	# (Gaussian-equivalent median, ±1σ and ±2σ)
-	const STAT_NAMES = (:median, :low1, :up1, :low2, :up2)
-	const QUANTILE_P = (median=0.5, low1=0.1587, up1=0.8413, low2=0.0228, up2=0.9772)
+	# (Gaussian-equivalent median and ±1σ)
+	const STAT_NAMES = (:median, :low1, :up1)
+	const QUANTILE_P = (median=0.5, low1=0.1587, up1=0.8413)
 
 	# Minimum number of galaxies at a grid point to compute each statistic. 
 	# At the threshold, about N·p galaxies lie beyond the percentile: 
-	# 5 for the median, ≈ 2.4 for the 1σ edges, ≈ 1 for the 2σ edges.
-	const MIN_N = (median=10, low1=15, up1=15, low2=45, up2=45)
+	# 5 for the median, ≈ 2.4 for the 1σ edges.
+	const MIN_N = (median=10, low1=15, up1=15)
 end;
 
 # ╔═╡ 6a40da74-240c-4e48-b0a4-bd66032ff413
@@ -621,7 +740,7 @@ end;
 md"""
 ### Step 2: Kaplan–Meier statistics at each grid point
 
-At each grid point we have one value per galaxy, but some of them are only upper limits ("the true value is somewhere below this"). We want the median and the ±1σ, ±2σ percentiles of the distribution of the true values. The simple options are all biased, for example dropping the limits, or treating each limit as if it were the value, pushes the result up (it removes or overestimates the faint galaxies), and setting all limits to zero or to some floor pushes it down by an arbitrary amount.
+At each grid point we have one value per galaxy, but some of them are only upper limits ("the true value is somewhere below this"). We want the median and the ±1σ percentiles of the distribution of the true values. The simple options are all biased, for example dropping the limits, or treating each limit as if it were the value, pushes the result up (it removes or overestimates the faint galaxies), and setting all limits to zero or to some floor pushes it down by an arbitrary amount.
 
 The Kaplan–Meier estimator ([Feigelson et al. 1985](https://doi.org/10.1086/163225)) uses each limit for exactly what it says. Conceptually, it works like this:
 
@@ -680,13 +799,13 @@ begin
 	function km_bin_stats(x::Vector{Float64}, status::Vector{Bool})
 		(
 			length(x) < minimum(MIN_N) && 
-			return ntuple(_ -> NaN, 5), ntuple(_ -> false, 5)
+			return ntuple(_ -> NaN, length(STAT_NAMES)), ntuple(_ -> false, length(STAT_NAMES))
 		)
 
 		bound = km_tail_bound(x, status)
 
 		# Only upper limits: every statistic is just bounded
-		any(status) || return ntuple(_ -> bound, 5), ntuple(_ -> true, 5)
+		any(status) || return ntuple(_ -> bound, length(STAT_NAMES)), ntuple(_ -> true, length(STAT_NAMES))
 
 		M  = maximum(x) + 1.0
 		km = fit(KaplanMeier, M .- x, status)
@@ -705,7 +824,7 @@ begin
 
 	Pool `quantity` over all `galaxies` (name => DataFrame from `km_profiles`) at each grid point and compute the Kaplan–Meier statistics. Returns a DataFrame with one row per grid point and columns:
 
-	  - median, low1, up1, low2, up2: log10 values (NaN where there are fewer galaxies than MIN_N for that statistic).
+	  - median, low1, up1: log10 values (NaN where there are fewer galaxies than MIN_N for that statistic).
 	  - median_ul, low1_ul, ...: true where the value is only an upper bound.
 	  - N: number of galaxies at the grid point.
 	"""
@@ -754,16 +873,16 @@ km_stats = Dict(q => profile_km_stats(km_profiles, q) for (q, _, _) in QUANTITIE
 md"""
 ### Step 3: Radial range
 
-We keep the widest R / R25 range where, for every quantity, all five statistics are defined (N ≥ 45) and the median is an actual estimate.
+We keep the widest R / R25 range where, for every quantity, the median and the ±1σ edges are defined (N ≥ 15) and the median is an actual estimate.
 """
 
 # ╔═╡ eadaf88b-3bf4-4f21-ad41-795c16e6f575
 begin
 	# Quantities that set the range 
 	# (Zprime is a model value, defined wherever the others are)
-	RANGE_QUANTITIES = (:HI, :H2, :St, :SFR)
+	RANGE_QUANTITIES = (:St, :Rmol, :sSFR, :tdep)
 
-	# Galaxies needed for all five statistics to be defined
+	# Galaxies needed for the median and the ±1σ edges
 	RANGE_MIN_N = maximum(values(MIN_N))
 
 	"""
@@ -813,6 +932,113 @@ DataFrame(
 	),
 )
 
+# ╔═╡ fbbcb754-59f1-4a29-a4c2-f0018163b09b
+md"""
+### Step 4: ${R}_\text{mol}$ as a function of $\Sigma_\star$
+
+To look at the HI → H2 transition, we also compute the statistics of ${R}_\text{mol}$ in bins of the stellar mass surface density, $\Sigma_\star$. $\Sigma_\star$ is detected in every native bin and does not depend on the gas. In nearby spirals the transition (${R}_\text{mol} = 1$) happens at $\Sigma_\star = 81 \pm 25$ M⊙ pc⁻² ([Leroy et al. 2008, §5.2 and Table 5](https://doi.org/10.1088/0004-6256/136/6/2782)).
+
+The method follows Steps 1 -- 3, with these differences:
+
+  - `No interpolation`: within a galaxy, $\Sigma_\star$ does not always decrease monotonically with radius (bars, rings, noise), so the profiles cannot be put on a common $\Sigma_\star$ grid as in Step 1. Instead, every native bin is one data point, placed in the bin of width `ST_STEP` = 0.1 dex in $\log_{10} \Sigma_\star$ that contains its $\Sigma_\star$.
+  - `Classification`: ${R}_\text{mol}$ is classified as in Step 1 (detection, upper limit at 3σ, or no measurement). Only native bins where $\Sigma_\star$ is detected and ${R}_\text{mol}$ is measured (detection or upper limit) are used.
+  - `Statistics`: the Kaplan–Meier median and ±1σ of Step 2, computed in each $\Sigma_\star$ bin from all the native bins in it. A galaxy usually puts several native bins in the same $\Sigma_\star$ bin, so galaxies with more native bins there weigh more.
+  - `Minimum sample`: the thresholds `MIN_N` apply to the number of galaxies in the $\Sigma_\star$ bin, not to the number of native bins, so a statistic is never set by one or two galaxies.
+  - `Range`: as in Step 3, the longest run of $\Sigma_\star$ bins with at least `RANGE_MIN_N` = 15 galaxies and a median that is an actual estimate.
+"""
+
+# ╔═╡ 3826f902-9835-4c71-bee8-52bc86ff21af
+begin
+	# Bins in log10 Σ⋆ [M⊙ pc^-2]
+	const ST_STEP  = 0.1
+	const ST_EDGES = 0.0:ST_STEP:5.0
+
+	"""
+		binned_km_stats(galaxies, xcol, e_xcol, ycol, e_ycol, edges)
+
+	Kaplan–Meier statistics of log10(`ycol`) in bins of log10(`xcol`) with the given
+	`edges`, pooling the native bins of all `galaxies` (no interpolation). Both columns
+	are classified with `native_km`. Only native bins with `xcol` detected and `ycol`
+	measured (detection or upper limit) are used. Returns a DataFrame with one row per bin:
+
+	  - x: bin centre, log10(`xcol`).
+	  - median, low1, up1, median_ul, low1_ul, up1_ul: as in `profile_km_stats`.
+	  - N_galaxies, N_bins: number of galaxies and of native bins in the bin. The thresholds MIN_N apply to N_galaxies.
+	"""
+	function binned_km_stats(
+		galaxies::Dict{String, DataFrame},
+		xcol::Symbol,
+		e_xcol::Symbol,
+		ycol::Symbol,
+		e_ycol::Symbol,
+		edges::AbstractRange,
+	)
+		nb   = length(edges) - 1
+		vals = [Float64[] for _ in 1:nb]
+		dets = [Bool[] for _ in 1:nb]
+		gals = [Set{String}() for _ in 1:nb]
+
+		for (name, table) in galaxies
+			logx, sx = native_km(Float64.(table[!, xcol]), Float64.(table[!, e_xcol]))
+			logy, sy = native_km(Float64.(table[!, ycol]), Float64.(table[!, e_ycol]))
+
+			for i in eachindex(logx)
+				# x detected, y detected or upper limit
+				(sx[i] == 1 && !isnan(sy[i])) || continue
+				k = searchsortedlast(edges, logx[i])
+				1 <= k <= nb || continue
+				push!(vals[k], logy[i])
+				push!(dets[k], sy[i] == 1)
+				push!(gals[k], name)
+			end
+		end
+
+		out = DataFrame(x = collect(edges[1:end-1] .+ step(edges) / 2))
+		for n in STAT_NAMES
+			out[!, n] = fill(NaN, nb)
+		end
+		for n in STAT_NAMES
+			out[!, Symbol(n, :_ul)] = falses(nb)
+		end
+		out[!, :N_galaxies] = length.(gals)
+		out[!, :N_bins]     = length.(vals)
+
+		for k in 1:nb
+			stats, flags = km_bin_stats(vals[k], dets[k])
+			for (j, n) in enumerate(STAT_NAMES)
+				if out.N_galaxies[k] >= MIN_N[n]
+					out[k, n]               = stats[j]
+					out[k, Symbol(n, :_ul)] = flags[j]
+				end
+			end
+		end
+
+		return out
+	end
+
+	# R_mol in bins of Σ⋆
+	rmol_vs_st = binned_km_stats(
+		galaxy_profiles, 
+		:Sigma_star, 
+		:e_Sigma_star, 
+		:R_mol, 
+		:e_R_mol, 
+		ST_EDGES,
+	)
+
+	# Valid range, as in Step 3
+	ST_RANGE_IDX = longest_run((rmol_vs_st.N_galaxies .>= RANGE_MIN_N) .& .!rmol_vs_st.median_ul)
+
+	(
+		isempty(ST_RANGE_IDX) && 
+		error("No Σ⋆ bin has enough galaxies for the median and the ±1σ edges")
+	)
+end;
+
+# ╔═╡ c89eadba-1f09-42d5-bb1f-d3514945b2bb
+# R_mol (log10) in bins of Σ⋆, within the valid range
+rmol_vs_st[ST_RANGE_IDX, [:x, :median, :low1, :up1, :N_galaxies, :N_bins]]
+
 # ╔═╡ 40f30498-167a-4fe1-a4f9-c472e64f6440
 md"""
 ## Save the results
@@ -824,16 +1050,24 @@ begin
 	# Final product:
 	#
 	#     "stats_profiles"    Dict{Symbol, DataFrame} 
-	#                         for (log10 values) :HI, :H2, :St, :SFR and :Zprime,
-	#                         with columns median, low1, up1, low2, up2 
+	#                         for (log10 values) :HI, :H2, :St, :SFR, :Zprime,
+	#                         :Rmol (Σ_H2 / Σ_HI), :sSFR (Σ_SFR / Σ_⋆ [yr^-1]) and
+	#                         :tdep (Σ_H2 / Σ_SFR [Gyr]), with columns median, low1, up1
 	#     "R25"               Vector{Float64}: R / R25 of each row (within R25_RANGE)
 	#
 	#     "upper_limits"      Same layout as "stats_profiles" but Bool: 
-	#                         true where the value is only an upper bound 
-	#                         (mostly the lower 2σ edge of H2 and HI)
+	#                         true where the value is only an upper bound
 	#     "n_galaxies"        Dict{Symbol, Vector{Int}}: 
 	#                         number of galaxies at each R25
 	#     "notes"             How the profiles were made
+	#
+	#     "Rmol_vs_St"        DataFrame: log10 R_mol in bins of Σ_⋆, within
+	#                         the valid Σ_⋆ range. 
+	#                           Columns:
+	#                             log_St                     bin centre, log10 Σ_⋆ / M⊙ pc^-2
+	#                             median, low1, up1          log10 R_mol
+	#                             median_ul, low1_ul, up1_ul true: only an upper bound
+	#                             N_galaxies, N_bins         galaxies and native bins per bin
 	#################################################################################
 
 	output_profiles = Dict(
@@ -851,12 +1085,20 @@ begin
 
 	output_notes = """
 	PHANGS v4.0 annulus_0p5kpc tables (Sun et al. 2022, 2023), 80 galaxies.
-	Per R/R25: Kaplan-Meier median and 2.28/15.87/84.13/97.72 percentiles of log10 values.
+	Per R/R25: Kaplan-Meier median and 15.87/84.13 percentiles of log10 values.
 	Non-detections: upper limits at $(N_SIGMA) x error.
 	SFR: FUV+W4 (Belfiore et al 2023), else NUV+W4, else W4 only, cross-calibrated to FUV+W4.
+	Rmol = Sigma_mol / Sigma_atom; sSFR = Sigma_SFR / Sigma_star [yr^-1];
+	tdep = Sigma_mol / Sigma_SFR [Gyr]; all per native bin,
+	upper limits where the numerator is not detected, no value where the denominator is not.
 	Minimum galaxies per point: $(MIN_N).
 	R/R25 range: $(round.(R25_RANGE; digits=3)).
+	Rmol_vs_St: Kaplan-Meier statistics of log10 Rmol in bins of $(ST_STEP) dex in
+	log10 Sigma_star, pooling the native bins (no interpolation); MIN_N applies to
+	the number of galaxies per bin.
 	"""
+
+	output_rmol_vs_st = rename(rmol_vs_st[ST_RANGE_IDX, :], :x => :log_St)
 
 	jldsave(
 		"./sun_2022_vac.jld2";
@@ -865,6 +1107,7 @@ begin
 		upper_limits   = output_upper_limits,
 		n_galaxies     = output_n_galaxies,
 		notes          = output_notes,
+		Rmol_vs_St     = output_rmol_vs_st,
 	)
 	
 end;
@@ -877,48 +1120,70 @@ Within the radial range of Step 3. Dashed lines with ▼ mark values that are on
 """
 
 # ╔═╡ 220c6b36-a68c-42c1-9ed9-4b2d71ea32e5
-"""
-	plot_km_profile(quantity, ylabel; legend_position=:rt)
+begin
+	"""
+		plot_km_stats(x, s, xlabel, ylabel; legend_position=:rt, decorate=ax -> nothing)
 
-Median and 1σ / 2σ bands of `quantity` within R25_RANGE. Values that are only upper
-bounds are drawn as dashed lines with downward triangles.
-"""
-function plot_km_profile(quantity::Symbol, ylabel; legend_position=:rt)
-	set_theme!(theme_black())
-	f  = Figure()
-	ax = Axis(
-		f[1, 1];
-		xlabel=L"R \, / \, R_{25}",
-		ylabel,
-		xlabelsize=28,
-		ylabelsize=28,
-		xticklabelsize=20,
-		yticklabelsize=20,
+	Median and 1σ band of the statistics `s` (one row per value of `x`). Values that
+	are only upper bounds are drawn as dashed lines with downward triangles.
+	`decorate(ax)` is called before the legend is drawn, to add reference lines.
+	"""
+	function plot_km_stats(
+		x::AbstractVector, 
+		s::AbstractDataFrame, 
+		xlabel, 
+		ylabel; 
+		legend_position=:rt, 
+		decorate=ax -> nothing,
 	)
+		set_theme!(theme_black())
+		f  = Figure()
+		ax = Axis(
+			f[1, 1];
+			xlabel,
+			ylabel,
+			xlabelsize=28,
+			ylabelsize=28,
+			xticklabelsize=20,
+			yticklabelsize=20,
+		)
 
-	s = km_stats[quantity][RANGE_IDX, :]
-	x = collect(GRID[RANGE_IDX])
-	c = Makie.wong_colors()
-	colours = (median=c[1], low1=c[3], up1=c[3], low2=c[2], up2=c[2])
+		c = Makie.wong_colors()
+		colours = (median=c[1], low1=c[3], up1=c[3])
 
-	band!(ax, x, s.low2, s.up2; label=L"2 \, \sigma", color=c[2], alpha=0.3)
-	band!(ax, x, s.low1, s.up1; label=L"1 \, \sigma", color=c[3], alpha=0.3)
+		band!(ax, x, s.low1, s.up1; label=L"1 \, \sigma", color=c[3], alpha=0.3)
 
-	# Upper bounds: dashed line (extended by one grid point on each side so it joins
-	# the rest of the edge) and a downward triangle every 6 grid points
-	for n in STAT_NAMES
-		y, ul = s[!, n], s[!, Symbol(n, :_ul)]
-		any(ul) || continue
-		near = [ul[i] || (i > 1 && ul[i-1]) || (i < length(ul) && ul[i+1]) for i in eachindex(ul)]
-		lines!(ax, x, ifelse.(near, y, NaN); color=colours[n], linestyle=:dash, linewidth=2)
-		idx = findall(ul)[1:6:end]
-		scatter!(ax, x[idx], y[idx]; marker=:dtriangle, markersize=12, color=colours[n])
+		# Upper bounds: dashed line (extended by one grid point on each side so it joins
+		# the rest of the edge) and a downward triangle every 6 grid points
+		for n in STAT_NAMES
+			y, ul = s[!, n], s[!, Symbol(n, :_ul)]
+			any(ul) || continue
+			near = [ul[i] || (i > 1 && ul[i-1]) || (i < length(ul) && ul[i+1]) for i in eachindex(ul)]
+			lines!(ax, x, ifelse.(near, y, NaN); color=colours[n], linestyle=:dash, linewidth=2)
+			idx = findall(ul)[1:6:end]
+			scatter!(ax, x[idx], y[idx]; marker=:dtriangle, markersize=12, color=colours[n])
+		end
+
+		lines!(ax, x, ifelse.(s.median_ul, NaN, s.median); label="Median", color=c[1], linewidth=3)
+
+		decorate(ax)
+
+		axislegend(ax; position=legend_position)
+		return f
 	end
 
-	lines!(ax, x, ifelse.(s.median_ul, NaN, s.median); label="Median", color=c[1], linewidth=3)
+	"""
+		plot_km_profile(quantity, ylabel; legend_position=:rt)
 
-	axislegend(ax; position=legend_position)
-	return f
+	Median and 1σ band of `quantity` against R / R25, within R25_RANGE.
+	"""
+	plot_km_profile(quantity::Symbol, ylabel; legend_position=:rt) = plot_km_stats(
+		collect(GRID[RANGE_IDX]),
+		km_stats[quantity][RANGE_IDX, :],
+		L"R \, / \, R_{25}",
+		ylabel;
+		legend_position,
+	)
 end;
 
 # ╔═╡ 39a1fda2-4cba-47a0-bbd2-8649520447d3
@@ -944,6 +1209,51 @@ plot_km_profile(
 	:SFR,
 	L"\log_{10} \, \Sigma_\mathrm{SFR} \, / \, \mathrm{M_\odot \, yr^{-1} kpc^{-2}}"
 )
+
+# ╔═╡ 5b725721-1ab0-45fb-a2ea-f17cf2c706ce
+plot_km_profile(
+	:Rmol,
+	L"\log_{10} \, \Sigma_\mathrm{H2} \, / \, \Sigma_\mathrm{HI}"
+)
+
+# ╔═╡ f5d9d865-e70a-4e46-8e2f-f4fa1a9e7104
+plot_km_profile(
+	:sSFR,
+	L"\log_{10} \, \mathrm{sSFR} \, / \, \mathrm{yr^{-1}}"
+)
+
+# ╔═╡ e2049698-5322-481a-89e1-1f5164bb2952
+plot_km_profile(
+	:tdep,
+	L"\log_{10} \, \tau_\mathrm{dep} \, / \, \mathrm{Gyr}"
+)
+
+# ╔═╡ ccae917c-a595-42f1-8b79-ae518abf0c45
+md"""
+Molecular-to-atomic ration ${R}_\text{mol}$ against $\Sigma_\star$, within its valid range. The dotted line marks ${R}_\text{mol} = 1$, and the shaded band the HI → H2 transition in nearby spirals, $\Sigma_\star = 81 \pm 25$ M⊙ pc⁻² ([Leroy et al. 2008, Table 5](https://doi.org/10.1088/0004-6256/136/6/2782)).
+"""
+
+# ╔═╡ f5a42507-e472-4bba-98e9-3417e84f94be
+let
+	s = rmol_vs_st[ST_RANGE_IDX, :]
+	plot_km_stats(
+		s.x,
+		s,
+		L"\log_{10} \, \Sigma_\star \, / \, \mathrm{M_\odot \, pc^{-2}}",
+		L"\log_{10} \, \Sigma_\mathrm{H2} \, / \, \Sigma_\mathrm{HI}";
+		legend_position=:lt,
+		decorate=ax -> begin
+			hlines!(ax, 0.0; color=:white, linestyle=:dot)
+			vspan!(
+				ax, 
+				log10(81 - 25), 
+				log10(81 + 25); 
+				color=(:white, 0.15), 
+				label="Leroy+08",
+			)
+		end,
+	)
+end
 
 # ╔═╡ 00000000-0000-0000-0000-000000000001
 PLUTO_PROJECT_TOML_CONTENTS = """
@@ -1040,10 +1350,10 @@ version = "0.1.46"
 
 [[deps.Adapt]]
 deps = ["LinearAlgebra"]
-git-tree-sha1 = "eec8a0ad4e4b673afba213931504c360fffb8f97"
+git-tree-sha1 = "43b7434f232470bc07c45b4807d6ff44a27a827c"
 registries = "General"
 uuid = "79e6a3ab-5dfb-504d-930d-738a2a938a0e"
-version = "4.8.0"
+version = "4.8.1"
 weakdeps = ["SparseArrays", "StaticArrays"]
 
     [deps.Adapt.extensions]
@@ -1091,10 +1401,10 @@ version = "1.1.2"
 
 [[deps.ArrayInterface]]
 deps = ["Adapt", "LinearAlgebra"]
-git-tree-sha1 = "1aec1ff0dcaa83a484e7f72097562fa3102c6722"
+git-tree-sha1 = "9b025f0bb87251c579ae2635fb300ee47c4befa4"
 registries = "General"
 uuid = "4fba245c-0d91-5ea0-9b3e-6abc04ee57a9"
-version = "7.30.2"
+version = "7.31.0"
 
     [deps.ArrayInterface.extensions]
     ArrayInterfaceAMDGPUExt = "AMDGPU"
@@ -1105,6 +1415,7 @@ version = "7.30.2"
     ArrayInterfaceChainRulesCoreExt = "ChainRulesCore"
     ArrayInterfaceChainRulesExt = "ChainRules"
     ArrayInterfaceFillArraysExt = "FillArrays"
+    ArrayInterfaceForwardDiffExt = "ForwardDiff"
     ArrayInterfaceGPUArraysCoreExt = "GPUArraysCore"
     ArrayInterfaceGPUArraysCoreTrackerExt = ["GPUArraysCore", "Tracker"]
     ArrayInterfaceMetalExt = "Metal"
@@ -1112,6 +1423,8 @@ version = "7.30.2"
     ArrayInterfaceSparseArraysExt = "SparseArrays"
     ArrayInterfaceStaticArraysCoreExt = "StaticArraysCore"
     ArrayInterfaceTrackerExt = "Tracker"
+    ArrayInterfaceUnitfulExt = "Unitful"
+    FixedSizeArraysExt = "FixedSizeArrays"
 
     [deps.ArrayInterface.weakdeps]
     AMDGPU = "21141c5a-9bdb-4563-92ae-f87d6854732e"
@@ -1122,12 +1435,15 @@ version = "7.30.2"
     ChainRules = "082447d4-558c-5d27-93f4-14fc19e9eca2"
     ChainRulesCore = "d360d2e6-b24c-11e9-a2a3-2a2ae2dbcce4"
     FillArrays = "1a297f60-69ca-5386-bcde-b61e274b549b"
+    FixedSizeArrays = "3821ddf9-e5b5-40d5-8e25-6813ab96b5e2"
+    ForwardDiff = "f6369f11-7733-5829-9624-2563aa707210"
     GPUArraysCore = "46192b85-c4d5-4398-a991-12ede77f4527"
     Metal = "dde4c033-4e86-420c-a63e-0dd931031962"
     ReverseDiff = "37e2e3b7-166d-5795-8a7a-e32c996b4267"
     SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
     StaticArraysCore = "1e83bf80-4336-4d27-bf5d-d5a4f845583c"
     Tracker = "9f7883ad-71c0-57eb-9f7f-b5c9e6d3789c"
+    Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 
 [[deps.Artifacts]]
 uuid = "56f22d72-fd6d-98f1-02f0-08ddc0907c33"
@@ -1511,10 +1827,10 @@ version = "1.11.0"
 
 [[deps.Distributions]]
 deps = ["AliasTables", "FillArrays", "LinearAlgebra", "PDMats", "Printf", "QuadGK", "Random", "Roots", "SpecialFunctions", "Statistics", "StatsAPI", "StatsBase", "StatsFuns"]
-git-tree-sha1 = "dd1b020fc5b1326f310510244d72c10e4eacd0e5"
+git-tree-sha1 = "ab2651d60613fd4d0f0a2fdf8ce25a6c832762be"
 registries = "General"
 uuid = "31c24e10-a181-5473-b8eb-7969acd0382f"
-version = "0.25.135"
+version = "0.25.136"
 
     [deps.Distributions.extensions]
     DistributionsChainRulesCoreExt = "ChainRulesCore"
@@ -2247,10 +2563,10 @@ uuid = "56ddb016-857b-54e1-b83d-db4d58db5568"
 version = "1.11.0"
 
 [[deps.MacroTools]]
-git-tree-sha1 = "1e0228a030642014fe5cfe68c2c0a818f9e3f522"
+git-tree-sha1 = "8411b920f59d8c0e5bab56748e0619275dc13bbb"
 registries = "General"
 uuid = "1914dd2f-81c6-5fcd-8719-6d5c9610ff09"
-version = "0.5.16"
+version = "0.5.17"
 
 [[deps.Makie]]
 deps = ["Animations", "Base64", "CRC32c", "ColorBrewer", "ColorSchemes", "ColorTypes", "Colors", "ComputePipeline", "Contour", "Dates", "DelaunayTriangulation", "Distributions", "DocStringExtensions", "Downloads", "FFMPEG_jll", "FastInterpolations", "FileIO", "FilePaths", "FixedPointNumbers", "Format", "FreeType", "FreeTypeAbstraction", "GeometryBasics", "GridLayoutBase", "ImageBase", "ImageIO", "InteractiveUtils", "Interpolations", "IntervalSets", "InverseFunctions", "Isoband", "KernelDensity", "LaTeXStrings", "LinearAlgebra", "MacroTools", "Markdown", "MathTeXEngine", "Observables", "OffsetArrays", "PNGFiles", "Packing", "Pkg", "PlotUtils", "PolygonOps", "PrecompileTools", "Printf", "REPL", "Random", "RelocatableFolders", "Scratch", "ShaderAbstractions", "SignedDistanceFields", "SparseArrays", "Statistics", "StatsBase", "StatsFuns", "StructArrays", "TriplotBase", "UnicodeFun", "Unitful"]
@@ -2852,10 +3168,10 @@ version = "0.1.2"
 
 [[deps.StaticArrays]]
 deps = ["LinearAlgebra", "PrecompileTools", "Random", "StaticArraysCore"]
-git-tree-sha1 = "c8bf24c3f713c724e7bceaf9d0bb6729dbd3c8cc"
+git-tree-sha1 = "e2d2ac3446375f17ddd340b197c2ea9fffbb6daa"
 registries = "General"
 uuid = "90137ffa-7385-5640-81b9-e52037218182"
-version = "1.9.25"
+version = "1.9.26"
 weakdeps = ["ChainRulesCore", "Statistics"]
 
     [deps.StaticArrays.extensions]
@@ -3098,10 +3414,10 @@ version = "5.8.4+0"
 
 [[deps.Xorg_libX11_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libxcb_jll", "Xorg_xtrans_jll"]
-git-tree-sha1 = "ce91b54a5f90c4f27df6950706234b34e49cf79e"
+git-tree-sha1 = "e975c358830aa5e4b102417c6a966d2a0bdc1940"
 registries = "General"
 uuid = "4f6342f7-b3d2-589e-9d20-edeb45f2b2bc"
-version = "1.8.14+0"
+version = "1.8.14+1"
 
 [[deps.Xorg_libXau_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
@@ -3197,10 +3513,10 @@ version = "5.15.0+0"
 
 [[deps.libdeflate_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
-git-tree-sha1 = "11c07205bc3b3b7833b8fb36beb4e4764d0126a7"
+git-tree-sha1 = "00a314f4499ea80a63b8d55f3c9576631f7e6904"
 registries = "General"
 uuid = "46979653-d7f6-5232-b59e-dd310c4598de"
-version = "1.26.0+1"
+version = "1.27.0+0"
 
 [[deps.libdrm_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl", "Xorg_libpciaccess_jll"]
@@ -3295,6 +3611,8 @@ uuid = "23338594-aafe-5451-b93e-139f81909106"
 # ╠═3ad38226-d50c-4e9a-9331-ee1d7657ecd9
 # ╟─695c19e7-7a76-4ff1-a19e-b6a8f3857a81
 # ╠═2c04a32e-f374-4b34-b6b9-fbc49f0d31a0
+# ╟─bb500285-5c5c-4f55-b111-c9004c6a0205
+# ╠═35ac6b98-55b9-41b1-8a7c-b66e74818528
 # ╠═876943e6-b697-4c2c-aec8-0e8542c19313
 # ╟─9a538182-2791-4a4a-834e-8cf7a54f3625
 # ╟─7f588b74-7103-4bb2-baca-df209aed7df8
@@ -3307,17 +3625,23 @@ uuid = "23338594-aafe-5451-b93e-139f81909106"
 # ╟─845aac51-5535-4eca-87b8-2629feef08ee
 # ╟─39e375ad-3623-4882-91da-19876130e893
 # ╟─60df6fb0-8ae1-4d72-9ca1-d73a04581353
+# ╟─e6a9b39a-114c-40c2-ad4a-7dd3f513da3d
+# ╟─42ee0a5a-ffe9-44f8-8375-5f262a7f2d3b
+# ╟─d8b890d0-3712-4976-b743-20c713d59e70
 # ╟─3ebf4244-7fb9-447e-b7c8-3cda3c13eb28
 # ╠═dd668995-e228-4594-bbd1-6c2de06f813b
 # ╟─6a40da74-240c-4e48-b0a4-bd66032ff413
 # ╠═626b1aec-dc29-41a6-bd05-dbde0dc35197
 # ╠═469122ba-8d0a-4fd5-a229-19b3fcbbcddf
-# ╠═69e0cfa4-b7fe-4deb-a58e-29a7c1604476
+# ╟─69e0cfa4-b7fe-4deb-a58e-29a7c1604476
 # ╠═cf40c9e9-2e30-4c6e-a9fb-0f41ef6f7eee
 # ╠═ba918073-37c5-4c1e-a1ee-a13e5abba016
 # ╟─be48860b-7bf5-4b2d-a321-816b56f68c29
 # ╠═eadaf88b-3bf4-4f21-ad41-795c16e6f575
 # ╟─fe43f5bd-c87e-45a6-85bf-80cbac325a5a
+# ╟─fbbcb754-59f1-4a29-a4c2-f0018163b09b
+# ╠═3826f902-9835-4c71-bee8-52bc86ff21af
+# ╟─c89eadba-1f09-42d5-bb1f-d3514945b2bb
 # ╟─40f30498-167a-4fe1-a4f9-c472e64f6440
 # ╠═f3e8add7-0a84-4612-97fd-c1e4202eed3a
 # ╟─07d2b2e5-91e4-41fb-bc3e-22a030da0818
@@ -3326,5 +3650,10 @@ uuid = "23338594-aafe-5451-b93e-139f81909106"
 # ╟─3c405502-18e2-44a9-a965-46e2ffe09a9b
 # ╟─99138a40-6117-4e78-aeca-ec675b34d4d2
 # ╟─08b5618a-2ce1-46b7-ae4a-cbe12e31ff33
+# ╟─5b725721-1ab0-45fb-a2ea-f17cf2c706ce
+# ╟─f5d9d865-e70a-4e46-8e2f-f4fa1a9e7104
+# ╟─e2049698-5322-481a-89e1-1f5164bb2952
+# ╟─ccae917c-a595-42f1-8b79-ae518abf0c45
+# ╟─f5a42507-e472-4bba-98e9-3417e84f94be
 # ╟─00000000-0000-0000-0000-000000000001
 # ╟─00000000-0000-0000-0000-000000000002

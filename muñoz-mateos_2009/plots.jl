@@ -14,8 +14,11 @@ md"""
 # Muñoz-Mateos et al. (2009)
 
 ### [Muñoz-Mateos et al. (2009)](https://doi.org/10.1088/0004-637X/701/2/1965)
-### [Draine et al. (2007)](https://doi.org/10.1086/511055)
+### [Draine & Li (2007)](https://doi.org/10.1086/511055)
+### [Draine et al. (2007)](https://doi.org/10.1086/518306)
 ### [Feigelson et al. (1985)](https://doi.org/10.1086/163225)
+### [De Vis et al. (2019)](https://doi.org/10.1051/0004-6361/201834444)
+### [Kobulnicky et al. (2004)](https://doi.org/10.1086/425299)
 """
 
 # ╔═╡ 57f02e06-8c3c-4f3b-9d74-a15f3ade8d30
@@ -30,7 +33,7 @@ md"""
 md"""
 ## Read the raw data
 
-[Muñoz-Mateos et al. (2009)](https://doi.org/10.1088/0004-637X/701/2/1965) derive radial profiles of the dust properties of 57 galaxies of the SINGS sample, using the dust models of [Draine et al. (2007)](https://doi.org/10.1086/511055). 
+[Muñoz-Mateos et al. (2009)](https://doi.org/10.1088/0004-637X/701/2/1965) derive radial profiles of the dust properties of 57 galaxies of the SINGS sample, using the dust models of [Draine & Li (2007)](https://doi.org/10.1086/511055). 
 
 The dust-to-gas ratio is given only for the 21 galaxies with THINGS HI maps, and the ratio is defined as ${M}_\text{dust} / M_\text{gas}$ with ${M}_\text{gas} = 1.36 \, (M_\text{HI} + M_\text{H2})$. The H2 comes from published CO profiles, converted with a metallicity-dependent CO-to-H2 factor. When no CO data exist, ${M}_\text{gas} = 1.36 \, M_\text{HI}$ and the value is flagged, the gas mass is then underestimated, so the ratio is an upper limit.
 
@@ -842,6 +845,70 @@ plot_km_profile(
 	:logDtot,
 	L"\log_{10} \, M_\mathrm{dust} \, / \, M_\mathrm{gas}"
 )
+
+# ╔═╡ b33b1324-8e87-4f02-9f4a-468d77b45f57
+md"""
+## Dust-to-gas ratio vs. oxygen abundance
+
+Reference relations between the dust-to-gas ratio and the gas-phase oxygen abundance, as in Fig. 16 of [Muñoz-Mateos et al. (2009)](https://doi.org/10.1088/0004-637X/701/2/1965). In all of them ${M}_\text{gas}$ includes helium. The oxygen abundance is on the KK04 calibration ([Kobulnicky et al. (2004)](https://doi.org/10.1086/425299)), the one used by [Muñoz-Mateos et al. (2009)](https://doi.org/10.1088/0004-637X/701/2/1965).
+
+  1. `MW scaling` ([Muñoz-Mateos et al. 2009, §4.3.6, Eq. 6](https://doi.org/10.1088/0004-637X/701/2/1965)): ${M}_\text{dust} / M_\text{gas} = (0.01 / 1.36) \, (\text{O/H}) / {(\text{O/H})}_\text{MW}$, which assumes that every heavy element scales with oxygen and is locked into dust as in the Milky Way, i.e. a constant dust-to-metals ratio (slope 1). It comes from [Draine et al. (2007), §5.2, Eq. 13](https://doi.org/10.1086/518306), written there for the dust-to-hydrogen ratio, ${M}_\text{dust} / M_\text{H} \approx 0.010 \, (\text{O/H}) / {(\text{O/H})}_\text{MW}$; the factor 1.36 converts ${M}_\text{H}$ to ${M}_\text{gas}$ (helium and heavier elements). The factor 0.010 is the dust-to-hydrogen mass ratio of the Milky Way dust models ([Draine & Li 2007, Table 3](https://doi.org/10.1086/511055): 0.0100 -- 0.0104). The Milky Way abundance is the gas-phase value of the local Milky Way, $12 + \log_{10}{(\text{O/H})}_\text{MW} = 8.59$, from absorption-line studies of low-density sight lines (Cartledge et al. 2004), as adopted by [Draine et al. (2007, §7.1)](https://doi.org/10.1086/518306); it agrees with the dashed line of Fig. 16(a) of Muñoz-Mateos et al. (2009). The shaded band is a factor of 2 around the relation (the dotted lines of their Fig. 16).
+  2. `Radial fit` ([Muñoz-Mateos et al. 2009, Eq. 7](https://doi.org/10.1088/0004-637X/701/2/1965)): $\log_{10}(M_\text{dust} / M_\text{gas}) = 5.63 + 2.45 \, \log_{10}(\text{O/H})$, a linear fit to the radial profiles of the SINGS galaxies with HI and CO data (their Fig. 16(a)). The data span $12 + \log_{10}(\text{O/H}) \approx 8.55$ -- $9.35$.
+  3. `Integrated fit` ([De Vis et al. 2019, §5.3, Table 4](https://doi.org/10.1051/0004-6361/201834444), KK04 row): $\log_{10}(M_\text{dust} / M_\text{gas}) = 1.78 \, [12 + \log_{10}(\text{O/H})] - 18.52$, a power law fitted to the integrated values of the DustPedia late-type galaxies. Their gas mass is $\xi \, (M_\text{HI} + M_\text{H2})$ with $\xi = 1.33$ -- $1.39$ (§4.1), close to the factor 1.36 above.
+
+**Caveats**
+
+  - The absolute oxygen abundance depends strongly on the calibration: KK04 abundances are ~0.6 dex higher than those of [Pilyugin et al. (2005)](https://doi.org/10.1086/432408) ([Moustakas et al. 2010](https://doi.org/10.1088/0067-0049/190/2/233)), so a comparison with simulated metallicities is uncertain by about that much along the x axis. The slopes depend much less on it: 1 (MW scaling), 2.45 (radial fit) and 1.78 (integrated fit).
+  - The same applies to the MW scaling: its reference abundance (8.59) is a direct absorption-line measurement, not a KK04 value. [Draine et al. (2007, §7.1)](https://doi.org/10.1086/518306) compare it with abundances on the Pilyugin & Thuan (2005) scale, while Muñoz-Mateos et al. (2009) draw the same line against KK04 abundances, so its position along the x axis is uncertain by up to ~0.6 dex.
+  - The radial fit and the integrated fit are offset by ~0.7 dex at a given abundance. They differ in the dust model ([Draine & Li 2007](https://doi.org/10.1086/511055) vs. [THEMIS](https://doi.org/10.1051/0004-6361/201630225)), in the gas masses (resolved HI + CO vs. integrated HI plus H2 often from a scaling relation) and in the scale (radial annuli vs. whole galaxies).
+"""
+
+# ╔═╡ 40f21712-5289-4ddc-a4fe-e54c86db2f2a
+begin
+	# Gas-phase 12 + log10(O/H) of the local Milky Way, Draine et al. (2007, §7.1),
+	# from Cartledge et al. (2004); used in Eq. 6 of Muñoz-Mateos et al. (2009)
+	const OH_MW = 8.59
+
+	# Reference relations: label => log10(M_dust / M_gas) as a function of
+	# x = 12 + log10(O/H) (KK04 calibration)
+	const DG_RELATIONS = [
+		"MW scaling (MM09)"     => x -> log10(0.01 / 1.36) + (x - OH_MW),
+		"Radial fit (MM09)"     => x -> 5.63 + 2.45 * (x - 12),
+		"Integrated (De Vis+19)" => x -> 1.78 * x - 18.52,
+	]
+
+	# Range of 12 + log10(O/H) shown, as in Fig. 16 of Muñoz-Mateos et al. (2009)
+	const OH_RANGE = (8.4, 9.4)
+end;
+
+# ╔═╡ c6a165fe-23e0-4780-9fc1-dd9a97fba51c
+let
+	set_theme!(theme_black())
+	f  = Figure()
+	ax = Axis(
+		f[1, 1];
+		xlabel=L"12 + \log_{10}(\mathrm{O/H}) \; \mathrm{(KK04)}",
+		ylabel=L"\log_{10} \, M_\mathrm{dust} \, / \, M_\mathrm{gas}",
+		xlabelsize=28,
+		ylabelsize=28,
+		xticklabelsize=20,
+		yticklabelsize=20,
+	)
+
+	x = range(OH_RANGE..., 101)
+	c = Makie.wong_colors()
+
+	# Factor of 2 around the MW scaling
+	mw = last(first(DG_RELATIONS))
+	band!(ax, x, mw.(x) .- log10(2), mw.(x) .+ log10(2); color=c[1], alpha=0.25)
+
+	for (k, (label, relation)) in enumerate(DG_RELATIONS)
+		lines!(ax, x, relation.(x); color=c[k], linewidth=3, label)
+	end
+
+	axislegend(ax; position=:lt)
+	f
+end
 
 # ╔═╡ 00000000-0000-0000-0000-000000000001
 PLUTO_PROJECT_TOML_CONTENTS = """
@@ -3157,5 +3224,8 @@ uuid = "23338594-aafe-5451-b93e-139f81909106"
 # ╟─220c6b36-a68c-42c1-9ed9-4b2d71ea32e5
 # ╟─39a1fda2-4cba-47a0-bbd2-8649520447d3
 # ╟─3c405502-18e2-44a9-a965-46e2ffe09a9b
+# ╟─b33b1324-8e87-4f02-9f4a-468d77b45f57
+# ╠═40f21712-5289-4ddc-a4fe-e54c86db2f2a
+# ╟─c6a165fe-23e0-4780-9fc1-dd9a97fba51c
 # ╟─00000000-0000-0000-0000-000000000001
 # ╟─00000000-0000-0000-0000-000000000002
