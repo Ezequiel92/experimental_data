@@ -850,27 +850,31 @@ plot_km_profile(
 md"""
 ## Dust-to-gas ratio vs. oxygen abundance
 
-Reference relations between the dust-to-gas ratio and the gas-phase oxygen abundance, as in Fig. 16 of [Muñoz-Mateos et al. (2009)](https://doi.org/10.1088/0004-637X/701/2/1965). In all of them ${M}_\text{gas}$ includes helium. The oxygen abundance is on the KK04 calibration ([Kobulnicky et al. (2004)](https://doi.org/10.1086/425299)), the one used by [Muñoz-Mateos et al. (2009)](https://doi.org/10.1088/0004-637X/701/2/1965).
+Reference relations between the dust-to-gas ratio and the gas-phase oxygen abundance, as in Fig. 16 of [Muñoz-Mateos et al. (2009)](https://doi.org/10.1088/0004-637X/701/2/1965). In all of them ${M}_\text{gas}$ includes helium. The two fits use oxygen abundances on the KK04 calibration ([Kobulnicky et al. (2004)](https://doi.org/10.1086/425299)), the one used by [Muñoz-Mateos et al. (2009)](https://doi.org/10.1088/0004-637X/701/2/1965). The MW scaling is anchored on the Milky Way itself, on the total (gas + dust) abundance scale.
 
-  1. `MW scaling` ([Muñoz-Mateos et al. 2009, §4.3.6, Eq. 6](https://doi.org/10.1088/0004-637X/701/2/1965)): ${M}_\text{dust} / M_\text{gas} = (0.01 / 1.36) \, (\text{O/H}) / {(\text{O/H})}_\text{MW}$, which assumes that every heavy element scales with oxygen and is locked into dust as in the Milky Way, i.e. a constant dust-to-metals ratio (slope 1). It comes from [Draine et al. (2007), §5.2, Eq. 13](https://doi.org/10.1086/518306), written there for the dust-to-hydrogen ratio, ${M}_\text{dust} / M_\text{H} \approx 0.010 \, (\text{O/H}) / {(\text{O/H})}_\text{MW}$; the factor 1.36 converts ${M}_\text{H}$ to ${M}_\text{gas}$ (helium and heavier elements). The factor 0.010 is the dust-to-hydrogen mass ratio of the Milky Way dust models ([Draine & Li 2007, Table 3](https://doi.org/10.1086/511055): 0.0100 -- 0.0104). The Milky Way abundance is the gas-phase value of the local Milky Way, $12 + \log_{10}{(\text{O/H})}_\text{MW} = 8.59$, from absorption-line studies of low-density sight lines (Cartledge et al. 2004), as adopted by [Draine et al. (2007, §7.1)](https://doi.org/10.1086/518306); it agrees with the dashed line of Fig. 16(a) of Muñoz-Mateos et al. (2009). The shaded band is a factor of 2 around the relation (the dotted lines of their Fig. 16).
+  1. `MW scaling` ([Muñoz-Mateos et al. 2009, §4.3.6, Eq. 6](https://doi.org/10.1088/0004-637X/701/2/1965)): ${M}_\text{dust} / M_\text{gas} = (0.01 / 1.36) \, (\text{O/H}) / {(\text{O/H})}_\text{MW}$, which assumes that every heavy element scales with oxygen and is locked into dust as in the Milky Way, i.e. a constant dust-to-metals ratio (slope 1). It comes from [Draine et al. (2007), §5.2, Eq. 13](https://doi.org/10.1086/518306), written there for the dust-to-hydrogen ratio, ${M}_\text{dust} / M_\text{H} \approx 0.010 \, (\text{O/H}) / {(\text{O/H})}_\text{MW}$; the factor 1.36 converts ${M}_\text{H}$ to ${M}_\text{gas}$ (helium and heavier elements). The factor 0.010 is the dust-to-hydrogen mass ratio of the Milky Way dust models ([Draine & Li 2007, Table 3](https://doi.org/10.1086/511055): 0.0100 -- 0.0104). Muñoz-Mateos et al. (2009) and [Draine et al. (2007, §7.1)](https://doi.org/10.1086/518306) anchor it at the gas-phase abundance of the local Milky Way, 8.59, from absorption-line studies of low-density sight lines ([Cartledge et al. 2004](https://doi.org/10.1086/423270)). Here we anchor it instead at the total (gas + dust) abundance, $12 + \log_{10}{(\text{O/H})}_\text{MW} = 8.69$, the solar value of [Asplund et al. (2009)](https://doi.org/10.1146/annurev.astro.46.060407.145222), which is also the solar abundance used by AREPO. The simulated abundances include the oxygen locked in dust, so the anchor must include it too. Cartledge et al. (2004, §3) infer $86 \pm 51$ ppm of O in dust for their low-density sight lines, assuming that the total ISM abundance is solar (476 ppm), which with their 390 ppm in the gas gives $12 + \log_{10}(\text{O/H}) = 8.68$; [Moustakas et al. (2010, §5)](https://doi.org/10.1088/0067-0049/190/2/233) also quote $\sim 0.1$ dex of O in grains. As the slope is 1, using 8.69 instead of 8.59 lowers the line by 0.10 dex at every abundance. The shaded band is a factor of 2 around the relation, within which the SINGS galaxies follow it (Muñoz-Mateos et al. 2009, with KK04 abundances above 8.9; Draine et al. 2007, §7.1, with PT05 abundances between 8.1 and 8.5).
   2. `Radial fit` ([Muñoz-Mateos et al. 2009, Eq. 7](https://doi.org/10.1088/0004-637X/701/2/1965)): $\log_{10}(M_\text{dust} / M_\text{gas}) = 5.63 + 2.45 \, \log_{10}(\text{O/H})$, a linear fit to the radial profiles of the SINGS galaxies with HI and CO data (their Fig. 16(a)). The data span $12 + \log_{10}(\text{O/H}) \approx 8.55$ -- $9.35$.
   3. `Integrated fit` ([De Vis et al. 2019, §5.3, Table 4](https://doi.org/10.1051/0004-6361/201834444), KK04 row): $\log_{10}(M_\text{dust} / M_\text{gas}) = 1.78 \, [12 + \log_{10}(\text{O/H})] - 18.52$, a power law fitted to the integrated values of the DustPedia late-type galaxies. Their gas mass is $\xi \, (M_\text{HI} + M_\text{H2})$ with $\xi = 1.33$ -- $1.39$ (§4.1), close to the factor 1.36 above.
 
 **Caveats**
 
   - The absolute oxygen abundance depends strongly on the calibration: KK04 abundances are ~0.6 dex higher than those of [Pilyugin et al. (2005)](https://doi.org/10.1086/432408) ([Moustakas et al. 2010](https://doi.org/10.1088/0067-0049/190/2/233)), so a comparison with simulated metallicities is uncertain by about that much along the x axis. The slopes depend much less on it: 1 (MW scaling), 2.45 (radial fit) and 1.78 (integrated fit).
-  - The same applies to the MW scaling: its reference abundance (8.59) is a direct absorption-line measurement, not a KK04 value. [Draine et al. (2007, §7.1)](https://doi.org/10.1086/518306) compare it with abundances on the Pilyugin & Thuan (2005) scale, while Muñoz-Mateos et al. (2009) draw the same line against KK04 abundances, so its position along the x axis is uncertain by up to ~0.6 dex.
+  - The MW scaling does not depend on the calibration: it is anchored on the Milky Way itself, so it only requires that the anchor and the abundances it is compared with are on the same (total) scale. The calibration enters only when the SINGS galaxies are placed on the x axis. KK04 is the highest of the common calibrations, likely 0.2--0.3 dex too high ([Moustakas et al. 2010, §5](https://doi.org/10.1088/0067-0049/190/2/233)), so on a true abundance scale the SINGS galaxies would move to lower O/H, i.e. above the MW scaling at a given true O/H. Their factor-of-2 agreement with it holds only for a given pairing of dust masses and calibration (KK04 in Muñoz-Mateos et al. 2009, PT05 in Draine et al. 2007), so the band shows where the SINGS galaxies lie relative to the relation, not their position on our x axis.
+  - The normalisation of the MW scaling depends on the dust-to-hydrogen ratio of the Milky Way. We keep 0.010, the value of the Draine & Li (2007) Milky Way models, consistent with the dust masses of the SINGS galaxies, also fitted with those models. With current solar abundances, the mass of the condensable elements gives only $\simeq 0.0073$ ([Draine et al. 2007, Table 2](https://doi.org/10.1086/518306)), 0.14 dex lower.
   - The radial fit and the integrated fit are offset by ~0.7 dex at a given abundance. They differ in the dust model ([Draine & Li 2007](https://doi.org/10.1086/511055) vs. [THEMIS](https://doi.org/10.1051/0004-6361/201630225)), in the gas masses (resolved HI + CO vs. integrated HI plus H2 often from a scaling relation) and in the scale (radial annuli vs. whole galaxies).
 """
 
 # ╔═╡ 40f21712-5289-4ddc-a4fe-e54c86db2f2a
 begin
-	# Gas-phase 12 + log10(O/H) of the local Milky Way, Draine et al. (2007, §7.1),
-	# from Cartledge et al. (2004); used in Eq. 6 of Muñoz-Mateos et al. (2009)
-	const OH_MW = 8.59
+	# Total (gas + dust) 12 + log10(O/H) of the local Milky Way: the solar value of
+	# Asplund et al. (2009), also used by AREPO. Muñoz-Mateos et al. (2009, Eq. 6) and
+	# Draine et al. (2007, §7.1) use the gas-phase value, 8.59 (Cartledge et al. 2004),
+	# but the simulated abundances include the oxygen locked in dust
+	const OH_MW = 8.69
 
 	# Reference relations: label => log10(M_dust / M_gas) as a function of
-	# x = 12 + log10(O/H) (KK04 calibration)
+	# x = 12 + log10(O/H) (KK04 calibration for the two fits, total abundance for
+	# the MW scaling)
 	const DG_RELATIONS = [
 		"MW scaling (MM09)"     => x -> log10(0.01 / 1.36) + (x - OH_MW),
 		"Radial fit (MM09)"     => x -> 5.63 + 2.45 * (x - 12),
@@ -934,7 +938,7 @@ Survival = "~0.3.3"
 PLUTO_MANIFEST_TOML_CONTENTS = """
 # This file is machine-generated - editing it directly is not advised
 
-julia_version = "1.13.4"
+julia_version = "1.13.5"
 manifest_format = "2.1"
 project_hash = "69b22bcb35c9ff4d60011221e262cdef86e472be"
 
@@ -2082,7 +2086,7 @@ version = "1.0.0"
 [[deps.LibCURL_jll]]
 deps = ["Artifacts", "CompilerSupportLibraries_jll", "LibSSH2_jll", "Libdl", "OpenSSL_jll", "Zlib_jll", "Zstd_jll", "nghttp2_jll"]
 uuid = "deac9b47-8bc7-5906-a0fe-35ac56dc84c0"
-version = "8.22.0+0"
+version = "8.23.0+0"
 
 [[deps.LibGit2]]
 deps = ["LibGit2_jll", "NetworkOptions", "Printf", "SHA"]
@@ -2235,7 +2239,7 @@ version = "0.3.4"
 
 [[deps.MozillaCACerts_jll]]
 uuid = "14a3606d-f60d-562e-9121-12d972cd8159"
-version = "2026.11.5"
+version = "2026.12.3"
 
 [[deps.MuladdMacro]]
 deps = ["PrecompileTools"]
@@ -2333,7 +2337,7 @@ version = "0.8.7+0"
 [[deps.OpenSSL_jll]]
 deps = ["Artifacts", "Libdl"]
 uuid = "458c3c95-2e84-50aa-8efc-19380b2a3a95"
-version = "3.5.8+0"
+version = "3.5.10+0"
 
 [[deps.OpenSpecFun_jll]]
 deps = ["Artifacts", "CompilerSupportLibraries_jll", "JLLWrappers", "Libdl"]
@@ -2371,7 +2375,7 @@ version = "2.0.3"
 [[deps.PCRE2_jll]]
 deps = ["Artifacts", "Libdl"]
 uuid = "efcefdf7-47ab-520b-bdef-62a2eaa19f15"
-version = "10.47.0+0"
+version = "10.49.1+0"
 
 [[deps.PDMats]]
 deps = ["LinearAlgebra", "SparseArrays", "SuiteSparse"]
@@ -3071,12 +3075,12 @@ version = "1.6.0+0"
 [[deps.Zlib_jll]]
 deps = ["Libdl"]
 uuid = "83775a58-1f1d-513f-b197-d71354ab007a"
-version = "1.3.2+0"
+version = "1.4.0+0"
 
 [[deps.Zstd_jll]]
 deps = ["CompilerSupportLibraries_jll", "Libdl"]
 uuid = "3161d3a3-bdf6-5164-811a-617609db77b4"
-version = "1.5.7+1"
+version = "1.6.0+1"
 
 [[deps.isoband_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
